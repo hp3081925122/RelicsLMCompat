@@ -1,0 +1,7 @@
+{
+  "replace": false,
+  "values": [
+    "relics_lm_compat:cumulus_core",
+    "relics_lm_compat:obliteration_singularity"
+  ]
+}

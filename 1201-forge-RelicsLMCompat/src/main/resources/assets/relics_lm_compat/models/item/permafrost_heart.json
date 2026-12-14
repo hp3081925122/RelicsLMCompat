@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "relics_lm_compat:item/permafrost_heart"
+  }
+}

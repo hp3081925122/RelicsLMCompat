@@ -1,0 +1,33 @@
+# Gradle 与构建产物
+**/.gradle/
+**/build/
+**/out/
+
+# 运行目录与日志
+**/run/
+**/run-data/
+**/runs/
+**/logs/
+**/crash-reports/
+*.log
+
+# 打包 JAR（保留 Gradle Wrapper）
+*.jar
+!**/gradle/wrapper/gradle-wrapper.jar
+
+# IDE 文件
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.settings/
+.classpath
+.project
+
+# 迁移过程文档与临时文件不提交
+*迁移文档*.md
+**/*迁移文档*.md
+docs/迁移/
+*.bak
+*.tmp
