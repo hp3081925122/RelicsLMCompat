@@ -1,5 +1,6 @@
 package com.hp.relicslmcompat.item.relics;
 
+import com.hp.relicslmcompat.RLMConfig;
 import com.hp.relicslmcompat.RelicsLMCompat;
 import com.hp.relicslmcompat.init.RLMDataComponents;
 import com.hp.relicslmcompat.init.RLMItems;
@@ -199,7 +200,7 @@ public class ChorusBlinkRingItem extends RLMRelicItem {
             return;
         }
 
-        double range = ability.getStatData("range").getValue();
+        double range = RLMConfig.scaleRadius(ability.getStatData("range").getValue());
         Vec3 startPos = player.position();
         Vec3 dest = null;
         LivingEntity trackedTarget = findTrackedTarget(level, stack);
@@ -225,10 +226,11 @@ public class ChorusBlinkRingItem extends RLMRelicItem {
             return;
         }
 
-        // 若开启 Rank 2 残影回溯，记录原位并暂不进入完整冷却，3 秒后再由回溯或自动过期
+        // 若开启 Rank 2 残影回溯，记录原位并暂不进入完整冷却，窗口期后自动过期
         if (ability.getRankModifierData("afterimage_return").isEnabled()) {
             stack.set(RLMDataComponents.RETURN_POS.get(), List.of(startPos.x, startPos.y, startPos.z));
-            setSecondaryTimer(stack, 60);
+            int returnWindow = RLMConfig.scaleDurationTicks(RLMConfig.getInt(RLMConfig.CHORUS_RANK2_RETURN_WINDOW_TICKS, 60));
+            setSecondaryTimer(stack, returnWindow);
             setAbilityCooldownSeconds(ability, 0.4D);
         } else {
             setAbilityCooldownSeconds(ability, ability.getStatData("cooldown").getValue());
@@ -292,16 +294,20 @@ public class ChorusBlinkRingItem extends RLMRelicItem {
                 ChorusBlinkRingItem relic = (ChorusBlinkRingItem) entry.relic();
                 ItemStack stack = entry.stack();
 
-                // 记住最近攻击目标 10 秒
+                // 记住最近攻击目标
                 stack.set(RLMDataComponents.TARGET_UUID.get(), target.getUUID().toString());
-                relic.setTimer(stack, 200);
+                relic.setTimer(stack, RLMConfig.scaleDurationTicks(RLMConfig.getInt(RLMConfig.CHORUS_TARGET_MARK_DURATION_TICKS, 200)));
 
                 // 折跃后首次近战斩击必定暴击增伤并施加紫颂侵染
                 if (relic.getFlag(stack)) {
                     relic.setFlag(stack, false);
                     float bonus = (float) entry.stackedStat("backstab_bonus");
-                    event.setAmount(event.getAmount() * (1.0F + bonus));
-                    RLMCompatEffects.applyHarmfulEffect(target, RLMCompatEffects.CHORUS_INFECTION, 140, 0, attacker, stack, ABILITY_CHORUS_BLINK);
+                    float extra = (float) RLMConfig.scaleDamage(event.getAmount() * bonus);
+                    event.setAmount(event.getAmount() + extra);
+                    int infectionTicks = RLMConfig.scaleDurationTicks(RLMConfig.getInt(RLMConfig.CHORUS_BACKSTAB_INFECTION_TICKS, 140));
+                    if (infectionTicks > 0) {
+                        RLMCompatEffects.applyHarmfulEffect(target, RLMCompatEffects.CHORUS_INFECTION, infectionTicks, 0, attacker, stack, ABILITY_CHORUS_BLINK);
+                    }
 
                     entry.addMetric("backstabs_landed", 1D);
                     entry.addExperience("backstab", 4D);
@@ -331,7 +337,7 @@ public class ChorusBlinkRingItem extends RLMRelicItem {
                     continue;
                 }
                 for (var entry : RelicStacks.of(player, RLMItems.CHORUS_BLINK_RING.get(), ABILITY_CHORUS_BLOOM)) {
-                    double radius = entry.stat("radius");
+                    double radius = RLMConfig.scaleRadius(entry.stat("radius"));
                     if (player.distanceToSqr(target) > radius * radius) {
                         continue;
                     }
@@ -343,8 +349,9 @@ public class ChorusBlinkRingItem extends RLMRelicItem {
                     event.setCanceled(true);
 
                     long now = level.getGameTime();
+                    long punishCd = RLMConfig.scaleCooldownTicks(RLMConfig.getInt(RLMConfig.CHORUS_TELEPORT_PUNISH_COOLDOWN_TICKS, (int) TELEPORT_PUNISH_COOLDOWN_TICKS));
                     Long last = LAST_TELEPORT_PUNISH_TICK.get(target);
-                    if (last != null && now - last < TELEPORT_PUNISH_COOLDOWN_TICKS) {
+                    if (last != null && now - last < punishCd) {
                         return;
                     }
                     // 在调用 hurt 之前先写入时间戳，防止末影人受伤瞬间再次尝试传送引发递归
@@ -353,9 +360,10 @@ public class ChorusBlinkRingItem extends RLMRelicItem {
                     entry.addMetric("blooms_triggered", 1.0D);
                     entry.addExperience("chorus_bloom", 4.0D);
 
-                    // 品阶 4：尝试传送的生物受到 20% 最大生命值的伤害
+                    // 品阶 4：尝试传送的生物受到最大生命比例伤害
                     if (entry.rank("resonant_bloom")) {
-                        float punishDamage = target.getMaxHealth() * RANK4_TELEPORT_PUNISH_RATIO;
+                        float punishRatio = (float) RLMConfig.getDouble(RLMConfig.CHORUS_RANK4_TELEPORT_PUNISH_RATIO, RANK4_TELEPORT_PUNISH_RATIO);
+                        float punishDamage = (float) RLMConfig.scaleDamage(target.getMaxHealth() * punishRatio);
                         if (punishDamage > 0.0F && target.hurt(level.damageSources().indirectMagic(player, player), punishDamage)) {
                             entry.addMetric("bloom_damage", punishDamage);
                             entry.addExperience("chorus_bloom", Math.min(8.0D, punishDamage * 0.25D));

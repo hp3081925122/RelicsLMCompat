@@ -1,5 +1,6 @@
 package com.hp.relicslmcompat.item.base;
 
+import com.hp.relicslmcompat.RLMConfig;
 import com.hp.relicslmcompat.RelicsLMCompat;
 import com.hp.relicslmcompat.init.RLMDataComponents;
 import it.hurts.sskirillss.relics.api.relics.abilities.activation.AbilityActivationComponent;
@@ -60,10 +61,10 @@ public abstract class RLMRelicItem extends WearableRelicItem {
     }
 
     /**
-     * 为主动技能设置以秒为单位的冷却时间。
+     * 为主动技能设置以秒为单位的冷却时间，并应用全局冷却倍率。
      */
     protected void setAbilityCooldownSeconds(AbilityData abilityData, double seconds) {
-        int ticks = Math.max(1, (int) Math.round(seconds * 20.0D));
+        int ticks = Math.max(1, (int) Math.round(RLMConfig.scaleCooldownSeconds(seconds) * 20.0D));
         AbilityActivationComponent comp = abilityData.getActivationComponent();
         abilityData.setActivationComponent(comp.toBuilder().cooldown(ticks).cooldownCap(ticks).build());
     }

@@ -1,5 +1,6 @@
 package com.hp.relicslmcompat.item.relics;
 
+import com.hp.relicslmcompat.RLMConfig;
 import com.hp.relicslmcompat.RelicsLMCompat;
 import com.hp.relicslmcompat.init.RLMItems;
 import com.hp.relicslmcompat.item.base.RLMRelicItem;
@@ -213,13 +214,14 @@ public class ObliterationSingularityItem extends RLMRelicItem {
             return;
         }
 
-        // 启动 1.5 秒（30 ticks）自动蓄力，期间玩家可自由移动瞄准，发射瞬间根据潜行决定形态
-        setTimer(stack, CHARGE_TICKS);
-        setAbilityCooldownSeconds(ability, CHARGE_TICKS / 20.0D);
+        // 启动自动蓄力，期间玩家可自由移动瞄准，发射瞬间根据潜行决定形态
+        int chargeTicks = RLMConfig.getInt(RLMConfig.OBLITERATION_CHARGE_TICKS, CHARGE_TICKS);
+        setTimer(stack, chargeTicks);
+        setAbilityCooldownSeconds(ability, chargeTicks / 20.0D);
         level.playSound(null, player.getX(), player.getY(), player.getZ(),
                 ModSounds.ANNIHILATION_LASER_CHARGE.get(), SoundSource.PLAYERS, 2.2F, 1.5F);
         RelicsLMCompat.LOGGER.debug("[AtomSplitter] Charge started for {} ({} ticks, sneaking={})",
-                player.getName().getString(), CHARGE_TICKS, player.isShiftKeyDown());
+                player.getName().getString(), chargeTicks, player.isShiftKeyDown());
     }
 
     /**
@@ -234,8 +236,8 @@ public class ObliterationSingularityItem extends RLMRelicItem {
         }
 
         setAbilityCooldownSeconds(ability, ability.getStatData("cooldown").getValue());
-        float range = (float) ability.getStatData("distance").getValue();
-        float baseDamage = (float) ability.getStatData("beam_damage").getStackedValue();
+        float range = (float) RLMConfig.scaleRadius(ability.getStatData("distance").getValue());
+        float baseDamage = (float) RLMConfig.scaleDamage(ability.getStatData("beam_damage").getStackedValue());
         player.getPersistentData().putLong(TAG_LAST_FIRE_TICK, level.getGameTime());
 
         if (!player.isShiftKeyDown()) {
@@ -277,13 +279,15 @@ public class ObliterationSingularityItem extends RLMRelicItem {
             level.playSound(null, player.getX(), player.getY(), player.getZ(),
                     ModSounds.THE_WARPED_ONE_SHOOT.get(), SoundSource.PLAYERS, 2.5F, 1.0F);
 
-            float bombDamage = Math.max(4.0F, baseDamage * 0.7F);
+            float bombRatio = (float) RLMConfig.getDouble(RLMConfig.OBLITERATION_SNEAK_BOMB_DAMAGE_RATIO, 0.70D);
+            int splitBombsCount = RLMConfig.getInt(RLMConfig.OBLITERATION_SNEAK_BOMB_SPLIT_COUNT, SPLIT_BOMBS_COUNT);
+            float bombDamage = Math.max(0.0F, baseDamage * bombRatio);
             AnnihilationBombEntity bomb = new AnnihilationBombEntity(
                     ModEntities.ANNIHILATION_BOMB_ENTITY.get(),
                     level,
                     player,
                     bombDamage,
-                    SPLIT_BOMBS_COUNT,
+                    splitBombsCount,
                     false
             );
             bomb.shootFromRotation(player, player.getXRot(), player.getYRot(), 0.0F, 1.0F, 1.0F);
@@ -292,7 +296,7 @@ public class ObliterationSingularityItem extends RLMRelicItem {
             bomb.addTag(TAG_RELIC_PROJECTILE);
             boolean spawned = level.addFreshEntity(bomb);
             RelicsLMCompat.LOGGER.debug("[AtomSplitter] Fired AnnihilationBomb for {}: spawned={}, entityId={}, damage={}, splitCount={}",
-                    player.getName().getString(), spawned, bomb.getId(), bombDamage, SPLIT_BOMBS_COUNT);
+                    player.getName().getString(), spawned, bomb.getId(), bombDamage, splitBombsCount);
         }
 
         ability.getStatisticData().getMetricData("blitz_casts").addValue(1D);
@@ -332,9 +336,12 @@ public class ObliterationSingularityItem extends RLMRelicItem {
 
                         float dmg = event.getAmount();
 
-                        // Rank 3 终局处决：低于 22% 血量爆发高额终结伤害
-                        if (entry.rank("final_execution") && victim.getHealth() <= victim.getMaxHealth() * 0.22F) {
-                            dmg += victim.getMaxHealth() <= 120.0F ? victim.getHealth() + 10.0F : dmg * 1.25F;
+                        // Rank 3 终局处决：低于血量阈值爆发高额终结伤害
+                        float execThreshold = (float) RLMConfig.getDouble(RLMConfig.OBLITERATION_RANK3_EXECUTE_HEALTH_THRESHOLD, 0.22D);
+                        if (entry.rank("final_execution") && victim.getHealth() <= victim.getMaxHealth() * execThreshold) {
+                            float instantKillCap = (float) RLMConfig.getDouble(RLMConfig.OBLITERATION_RANK3_INSTANT_KILL_MAX_HEALTH, 120.0D);
+                            float bossBonusRatio = (float) RLMConfig.getDouble(RLMConfig.OBLITERATION_RANK3_BOSS_BONUS_DAMAGE_RATIO, 1.25D);
+                            dmg += victim.getMaxHealth() <= instantKillCap ? victim.getHealth() + 10.0F : dmg * bossBonusRatio;
                             entry.addExperience("executions", 5.0D);
                         }
 
@@ -383,11 +390,11 @@ public class ObliterationSingularityItem extends RLMRelicItem {
                 }
 
                 // 触发湮灭反爆：在伤害来源脚下生成传奇怪物原生大型可分裂湮灭爆弹
-                int cdTicks = Math.max(20, (int) Math.round(entry.stat("cooldown") * 20.0D));
+                int cdTicks = Math.max(1, (int) RLMConfig.scaleCooldownTicks(Math.max(20L, Math.round(entry.stat("cooldown") * 20.0D))));
                 relic.setSecondaryTimer(stack, cdTicks);
                 victim.getPersistentData().putLong(TAG_LAST_FIRE_TICK, level.getGameTime());
 
-                float bombDamage = (float) entry.stackedStat("shock_damage");
+                float bombDamage = (float) RLMConfig.scaleDamage(entry.stackedStat("shock_damage"));
                 int splitCount = Math.max(4, (int) Math.round(entry.stat("split_count")));
 
                 AnnihilationBombEntity bomb = new AnnihilationBombEntity(

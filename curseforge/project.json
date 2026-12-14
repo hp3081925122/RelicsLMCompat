@@ -1,8 +1,8 @@
 {
-  "projectId": 1874274,
+  "projectId": 1874878,
   "name": "Relics: Legendary Monsters Compat",
   "slug": "relics-legendary-monsters-compat",
-  "authorsUrl": "https://authors.curseforge.com/#/projects/1874274/files",
+  "authorsUrl": "https://authors.curseforge.com/#/projects/1874878/files",
   "publicUrl": "https://www.curseforge.com/minecraft/mc-mods/relics-legendary-monsters-compat",
   "classId": 6,
   "mainCategory": "Addons",
@@ -32,22 +32,22 @@
       "version": "1.0.0",
       "minecraft": "1.21.1",
       "loader": "NeoForge",
-      "fileId": 10298915,
+      "fileId": 10304826,
       "displayName": "1.21.1-NeoForge-Relics: Legendary Monsters Compat-1.0.0",
       "fileName": "relics_lm_compat-1.21.1-neoforge-1.0.0.jar",
-      "sha256": "58eac917cf2c71b3dfd6402352d5afc478c46c0164a3f49507c7c6361c3f2854",
-      "url": "https://www.curseforge.com/minecraft/mc-mods/relics-legendary-monsters-compat/files/10298915",
+      "sha256": "d3364ab44890cf64c11178869d94e84ea193eebbcb3afcfd8c216255fc98d7d0",
+      "url": "https://www.curseforge.com/minecraft/mc-mods/relics-legendary-monsters-compat/files/10304826",
       "status": "accepted; pending review (not yet visible in public v1 files list)"
     },
     {
       "version": "1.0.0",
       "minecraft": "1.20.1",
       "loader": "Forge",
-      "fileId": 10298916,
+      "fileId": 10304828,
       "displayName": "1.20.1-Forge-Relics: Legendary Monsters Compat-1.0.0",
       "fileName": "relics_lm_compat-1.20.1-forge-1.0.0.jar",
-      "sha256": "43389bfd3f7a9d53b59d75bb208e6617affe2b8aa72c41ac5caa0691f5f6cb60",
-      "url": "https://www.curseforge.com/minecraft/mc-mods/relics-legendary-monsters-compat/files/10298916",
+      "sha256": "1dbdb580da13c3e14b1da125b1fbd4c4c4a5f1da76e92d4b002ff0b8119c5de2",
+      "url": "https://www.curseforge.com/minecraft/mc-mods/relics-legendary-monsters-compat/files/10304828",
       "status": "accepted; pending review (not yet visible in public v1 files list)"
     }
   ]

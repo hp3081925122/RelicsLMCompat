@@ -1,5 +1,6 @@
 package com.hp.relicslmcompat.item.relics;
 
+import com.hp.relicslmcompat.RLMConfig;
 import com.hp.relicslmcompat.util.RLMCompatEffects;
 import it.hurts.sskirillss.relics.utils.RelicStacks;
 import it.hurts.sskirillss.relics.utils.ServerScheduler;
@@ -42,7 +43,7 @@ final class SoulBladeArray {
         this.caster = caster;
         this.skill = skill;
         this.stun = skill.rank("perfect_riposte");
-        this.damage = (float) (caster.getAttributeValue(Attributes.ATTACK_DAMAGE) * skill.stackedStat("reflect_ratio"));
+        this.damage = (float) RLMConfig.scaleDamage(caster.getAttributeValue(Attributes.ATTACK_DAMAGE) * skill.stackedStat("reflect_ratio"));
     }
 
     static boolean cast(ServerLevel level, Player caster, LivingEntity target, RelicStacks.Entry skill) {
@@ -181,9 +182,15 @@ final class SoulBladeArray {
             if (target.hurt(ModDamageTypes.causeGhostlyDamage(caster, caster), damage)) {
                 struck.add(target.getId());
                 skill.addMetric("damage_reflected", Math.max(0, before - target.getHealth()));
-                RLMCompatEffects.applyEffect(target, RLMCompatEffects.SOUL_FRACTURE, 100, 0, caster);
+                int soulFractureTicks = RLMConfig.scaleDurationTicks(RLMConfig.getInt(RLMConfig.OATHBREAKER_BLADE_ARRAY_SOUL_FRACTURE_TICKS, 100));
+                if (soulFractureTicks > 0) {
+                    RLMCompatEffects.applyEffect(target, RLMCompatEffects.SOUL_FRACTURE, soulFractureTicks, 0, caster);
+                }
                 if (stun) {
-                    RLMCompatEffects.applyEffect(target, RLMCompatEffects.STUN, 20, 0, caster);
+                    int stunTicks = RLMConfig.scaleDurationTicks(RLMConfig.getInt(RLMConfig.OATHBREAKER_BLADE_ARRAY_STUN_TICKS, 20));
+                    if (stunTicks > 0) {
+                        RLMCompatEffects.applyEffect(target, RLMCompatEffects.STUN, stunTicks, 0, caster);
+                    }
                 }
             }
         }

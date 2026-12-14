@@ -1,5 +1,6 @@
 package com.hp.relicslmcompat.item.relics;
 
+import com.hp.relicslmcompat.RLMConfig;
 import com.hp.relicslmcompat.RelicsLMCompat;
 import com.hp.relicslmcompat.init.RLMItems;
 import com.hp.relicslmcompat.item.base.RLMRelicItem;
@@ -115,7 +116,7 @@ public class OvergrownCrownItem extends RLMRelicItem {
                     continue;
                 }
                 double bonusRatio = debuffCount * entry.stat("damage_bonus");
-                float bonusDamage = (float) (event.getAmount() * bonusRatio);
+                float bonusDamage = (float) RLMConfig.scaleDamage(event.getAmount() * bonusRatio);
                 if (bonusDamage > 0.0F) {
                     event.setAmount(event.getAmount() + bonusDamage);
                     entry.addExperience(attacker, Math.min(8.0D, 0.5D + bonusDamage * 0.25D));
@@ -149,7 +150,8 @@ public class OvergrownCrownItem extends RLMRelicItem {
                     }
                 }
                 int totalDebuffs = harmfulEffects.size();
-                if (totalDebuffs <= 1 || attacker.getRandom().nextDouble() >= DEBUFF_UPGRADE_CHANCE) {
+                double upgradeChance = RLMConfig.getDouble(RLMConfig.OVERGROWN_DEBUFF_UPGRADE_CHANCE, DEBUFF_UPGRADE_CHANCE);
+                if (totalDebuffs <= 1 || attacker.getRandom().nextDouble() >= upgradeChance) {
                     break;
                 }
 
@@ -195,7 +197,8 @@ public class OvergrownCrownItem extends RLMRelicItem {
             for (var entry : RLMRelicHelper.findEquipped(entity, RLMItems.OVERGROWN_CROWN.get(), ABILITY_THORN_ECHO)) {
                 // 1) 缩短非无限持续时间的负面效果持续时长
                 if (!incoming.isInfiniteDuration() && incoming.getDuration() > 2) {
-                    double reduction = Math.max(0.0D, Math.min(0.80D, entry.stat("duration_reduction")));
+                    double maxDurReduction = RLMConfig.getDouble(RLMConfig.OVERGROWN_MAX_DURATION_REDUCTION, 0.80D);
+                    double reduction = Math.max(0.0D, Math.min(maxDurReduction, entry.stat("duration_reduction")));
                     int reducedDuration = Math.max(1, (int) Math.round(incoming.getDuration() * (1.0D - reduction)));
                     int targetDuration = oldEffect != null && !oldEffect.isInfiniteDuration()
                             ? Math.max(oldEffect.getDuration(), reducedDuration)
@@ -230,9 +233,9 @@ public class OvergrownCrownItem extends RLMRelicItem {
                     }
                 }
 
-                // 2) 品阶 4（8 级）：每次获得负面效果时恢复 5% 最大生命值
+                // 2) 品阶 4（8 级）：每次获得负面效果时恢复一定比例最大生命值
                 if (entry.rank(4) && shouldTriggerDebuffHeal(entity, incoming, oldEffect, level.getGameTime())) {
-                    float healAmount = entity.getMaxHealth() * RANK4_HEAL_RATIO;
+                    float healAmount = entity.getMaxHealth() * (float) RLMConfig.getDouble(RLMConfig.OVERGROWN_RANK4_HEAL_RATIO, RANK4_HEAL_RATIO);
                     if (healAmount > 0.0F) {
                         entity.heal(healAmount);
                     }
@@ -253,7 +256,8 @@ public class OvergrownCrownItem extends RLMRelicItem {
             Map<MobEffect, Long> perEffect = LAST_DEBUFF_HEAL_TICK.computeIfAbsent(entity, k -> new HashMap<>());
             MobEffect effect = incoming.getEffect();
             Long last = perEffect.get(effect);
-            if (last != null && now - last < SAME_DEBUFF_HEAL_COOLDOWN_TICKS) {
+            long healCd = RLMConfig.scaleCooldownTicks(RLMConfig.getInt(RLMConfig.OVERGROWN_SAME_DEBUFF_HEAL_COOLDOWN_TICKS, (int) SAME_DEBUFF_HEAL_COOLDOWN_TICKS));
+            if (last != null && now - last < healCd) {
                 return false;
             }
             perEffect.put(effect, now);

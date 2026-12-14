@@ -1,5 +1,6 @@
 package com.hp.relicslmcompat.item.relics;
 
+import com.hp.relicslmcompat.RLMConfig;
 import com.hp.relicslmcompat.RelicsLMCompat;
 import com.hp.relicslmcompat.init.RLMItems;
 import com.hp.relicslmcompat.item.base.RLMRelicItem;
@@ -160,9 +161,11 @@ public class OathbreakerEmblemItem extends RLMRelicItem {
 
         private static void triggerExtraSweeps(ServerLevel level, Player player, LivingEntity primaryTarget) {
             for (var entry : RLMRelicHelper.findEquipped(player, RLMItems.OATHBREAKER_EMBLEM.get(), ABILITY_SOUL_SWEEP)) {
-                double range = entry.stat("sweep_range");
-                float sweepDamage = (float) Math.max(1.0D, player.getAttributeValue(Attributes.ATTACK_DAMAGE) * entry.stat("sweep_ratio"));
-                boolean canVertical = entry.rank(4) && player.getRandom().nextDouble() < VERTICAL_SLASH_CHANCE;
+                double range = RLMConfig.scaleRadius(entry.stat("sweep_range"));
+                float sweepDamage = (float) RLMConfig.scaleDamage(Math.max(1.0D, player.getAttributeValue(Attributes.ATTACK_DAMAGE) * entry.stat("sweep_ratio")));
+                double verticalChance = RLMConfig.getDouble(RLMConfig.OATHBREAKER_VERTICAL_SLASH_CHANCE, VERTICAL_SLASH_CHANCE);
+                float verticalMult = (float) RLMConfig.getDouble(RLMConfig.OATHBREAKER_VERTICAL_SLASH_MULTIPLIER, VERTICAL_SLASH_MULTIPLIER);
+                boolean canVertical = entry.rank(4) && player.getRandom().nextDouble() < verticalChance;
 
                 // 延迟 2 ticks 触发额外横扫，与原版横扫形成清晰两段连斩节奏并无视无敌帧
                 RLMServerScheduler.schedule(2, () -> {
@@ -172,9 +175,9 @@ public class OathbreakerEmblemItem extends RLMRelicItem {
                     performHorizontalSweep(level, player, primaryTarget, entry, range, sweepDamage);
                 });
 
-                // 品阶 4（8 级）触发 30% 概率额外竖劈，延迟 6 ticks 纵斩落下并无视无敌帧
+                // 品阶 4（8 级）概率触发额外竖劈，延迟 6 ticks 纵斩落下并无视无敌帧
                 if (canVertical) {
-                    float verticalDamage = sweepDamage * VERTICAL_SLASH_MULTIPLIER;
+                    float verticalDamage = sweepDamage * verticalMult;
                     RLMServerScheduler.schedule(6, () -> {
                         if (!player.isAlive() || player.isSpectator() || player.level() != level || !isStillEquipped(player, entry)) {
                             return;

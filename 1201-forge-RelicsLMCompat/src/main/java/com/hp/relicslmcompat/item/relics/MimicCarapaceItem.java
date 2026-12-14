@@ -1,5 +1,6 @@
 package com.hp.relicslmcompat.item.relics;
 
+import com.hp.relicslmcompat.RLMConfig;
 import com.hp.relicslmcompat.RelicsLMCompat;
 import com.hp.relicslmcompat.init.RLMItems;
 import com.hp.relicslmcompat.item.base.RLMRelicItem;
@@ -119,10 +120,14 @@ public class MimicCarapaceItem extends RLMRelicItem {
             if (dx * dx + dz * dz < 0.0025D) {
                 int sneakTicks = getTimer(stack) + 1;
                 setTimer(stack, sneakTicks);
-                if (sneakTicks >= 40 && sneakTicks % 15 == 0) {
-                    AABB box = entity.getBoundingBox().inflate(18.0D);
+                int aggroDelay = RLMConfig.getInt(RLMConfig.MIMIC_AGGRO_DROP_DELAY_TICKS, 40);
+                if (sneakTicks >= aggroDelay && sneakTicks % 15 == 0) {
+                    double aggroRadius = RLMConfig.scaleRadius(RLMConfig.getDouble(RLMConfig.MIMIC_AGGRO_DROP_RADIUS, 18.0D));
+                    double minDist = RLMConfig.getDouble(RLMConfig.MIMIC_AGGRO_DROP_MIN_DISTANCE, 6.0D);
+                    double minDistSqr = minDist * minDist;
+                    AABB box = entity.getBoundingBox().inflate(aggroRadius);
                     for (Mob mob : entity.level().getEntitiesOfClass(Mob.class, box)) {
-                        if (mob.getTarget() == entity && mob.distanceToSqr(entity) > 36.0D) {
+                        if (mob.getTarget() == entity && mob.distanceToSqr(entity) > minDistSqr) {
                             mob.setTarget(null);
                         }
                     }
@@ -155,8 +160,8 @@ public class MimicCarapaceItem extends RLMRelicItem {
             return;
         }
 
-        double radius = getAbilityValue(stack, ABILITY_LEVITATION_VOLLEY, "radius");
-        int levitationTicks = Math.max(20, (int) Math.round(getAbilityValue(stack, ABILITY_LEVITATION_VOLLEY, "levitation_duration") * 20.0D));
+        double radius = RLMConfig.scaleRadius(getAbilityValue(stack, ABILITY_LEVITATION_VOLLEY, "radius"));
+        int levitationTicks = RLMConfig.scaleDurationTicks(Math.max(20, (int) Math.round(getAbilityValue(stack, ABILITY_LEVITATION_VOLLEY, "levitation_duration") * 20.0D)));
 
         List<LivingEntity> candidates = RLMCompatEffects.findHarmableTargets(player, player.position(), radius);
         if (candidates.isEmpty()) {
@@ -218,11 +223,12 @@ public class MimicCarapaceItem extends RLMRelicItem {
                 return;
             }
 
-            // 技能 2 品阶 4（8 级）：攻击处于漂浮状态的敌人时额外提高 15% 易伤
+            // 技能 2 品阶 4（8 级）：攻击处于漂浮状态的敌人时额外提高易伤
             if (victim.hasEffect(MobEffects.LEVITATION) && event.getSource().getEntity() instanceof LivingEntity attacker && attacker != victim) {
                 for (var entry : RLMRelicHelper.findEquipped(attacker, RLMItems.MIMIC_CARAPACE.get(), ABILITY_LEVITATION_VOLLEY)) {
                     if (entry.rank(4)) {
-                        float extra = event.getAmount() * 0.15F;
+                        float bonusRatio = (float) RLMConfig.getDouble(RLMConfig.MIMIC_RANK4_LEVITATION_DAMAGE_BONUS, 0.15D);
+                        float extra = (float) RLMConfig.scaleDamage(event.getAmount() * bonusRatio);
                         event.setAmount(event.getAmount() + extra);
                     }
                     break;
@@ -238,7 +244,8 @@ public class MimicCarapaceItem extends RLMRelicItem {
                     continue;
                 }
 
-                float reduction = (float) Math.min(0.78D, entry.stat("reduction"));
+                double maxShellRed = RLMConfig.getDouble(RLMConfig.MIMIC_MAX_SHELL_REDUCTION, 0.78D);
+                float reduction = (float) Math.min(maxShellRed, entry.stat("reduction"));
                 float mitigated = event.getAmount() * reduction;
                 event.setAmount(Math.max(0.0F, event.getAmount() - mitigated));
                 entry.addExperience(victim, Math.min(6.0D, 1.0D + mitigated * 0.4D));
@@ -247,8 +254,14 @@ public class MimicCarapaceItem extends RLMRelicItem {
                     Vec3 push = attacker.position().subtract(victim.position()).normalize().scale(0.85D);
                     attacker.push(push.x, 0.35D, push.z);
                     attacker.hurtMarked = true;
-                    RLMCompatEffects.applyHarmfulEffect(attacker, RLMCompatEffects.GRAVITY_PULL, 50, 0, victim);
-                    attacker.addEffect(new MobEffectInstance(MobEffects.LEVITATION, 35, 0));
+                    int gravityTicks = RLMConfig.scaleDurationTicks(RLMConfig.getInt(RLMConfig.MIMIC_RANK2_GRAVITY_PULL_TICKS, 50));
+                    int levTicks = RLMConfig.scaleDurationTicks(RLMConfig.getInt(RLMConfig.MIMIC_RANK2_LEVITATION_TICKS, 35));
+                    if (gravityTicks > 0) {
+                        RLMCompatEffects.applyHarmfulEffect(attacker, RLMCompatEffects.GRAVITY_PULL, gravityTicks, 0, victim);
+                    }
+                    if (levTicks > 0) {
+                        attacker.addEffect(new MobEffectInstance(MobEffects.LEVITATION, levTicks, 0));
+                    }
                     if (victim.level() instanceof ServerLevel level) {
                         RLMCompatEffects.spawnRingParticles(level, victim.position().add(0, 0.8D, 0), 2.5D, 18, ParticleTypes.PORTAL);
                     }

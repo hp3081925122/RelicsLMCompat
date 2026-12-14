@@ -1,5 +1,6 @@
 package com.hp.relicslmcompat.item.relics;
 
+import com.hp.relicslmcompat.RLMConfig;
 import com.hp.relicslmcompat.RelicsLMCompat;
 import com.hp.relicslmcompat.init.RLMItems;
 import com.hp.relicslmcompat.item.base.RLMRelicItem;
@@ -184,7 +185,8 @@ public class SandstormCenserItem extends RLMRelicItem {
             if (event.getSource().getEntity() instanceof LivingEntity attacker && attacker != victim) {
                 for (var entry : RLMRelicHelper.findEquipped(attacker, RLMItems.SANDSTORM_CENSER.get(), ABILITY_ERODING_SANDS)) {
                     if (entry.rank(4)) {
-                        float extra = event.getAmount() * RANK4_EXPLOSION_BONUS;
+                        float bonusRatio = (float) RLMConfig.getDouble(RLMConfig.SANDSTORM_RANK4_EXPLOSION_BONUS, RANK4_EXPLOSION_BONUS);
+                        float extra = event.getAmount() * bonusRatio;
                         event.setAmount(event.getAmount() + extra);
                         entry.addExperience(attacker, Math.min(5.0D, 0.5D + extra * 0.25D));
                     }
@@ -214,17 +216,20 @@ public class SandstormCenserItem extends RLMRelicItem {
                     continue;
                 }
                 long now = level.getGameTime();
+                long explosionCd = RLMConfig.scaleCooldownTicks(RLMConfig.getInt(RLMConfig.SANDSTORM_ATTACK_EXPLOSION_COOLDOWN_TICKS, (int) ATTACK_EXPLOSION_COOLDOWN_TICKS));
+                double explosionChance = RLMConfig.getDouble(RLMConfig.SANDSTORM_ATTACK_EXPLOSION_CHANCE, ATTACK_EXPLOSION_CHANCE);
                 Long last = LAST_EXPLOSION_TICK.get(attacker);
-                if (last != null && now - last < ATTACK_EXPLOSION_COOLDOWN_TICKS) {
+                if (last != null && now - last < explosionCd) {
                     break;
                 }
-                if (attacker.getRandom().nextDouble() >= ATTACK_EXPLOSION_CHANCE) {
+                if (attacker.getRandom().nextDouble() >= explosionChance) {
                     break;
                 }
 
                 LAST_EXPLOSION_TICK.put(attacker, now);
-                double radius = entry.stat("radius");
-                float attackDamage = (float) Math.max(1.0D, attacker.getAttributeValue(Attributes.ATTACK_DAMAGE));
+                double radius = RLMConfig.scaleRadius(entry.stat("radius"));
+                double dmgRatio = RLMConfig.getDouble(RLMConfig.SANDSTORM_ATTACK_EXPLOSION_DAMAGE_RATIO, 1.0D);
+                float attackDamage = (float) RLMConfig.scaleDamage(Math.max(1.0D, attacker.getAttributeValue(Attributes.ATTACK_DAMAGE)) * dmgRatio);
                 Set<LivingEntity> alreadyHit = new HashSet<>();
 
                 Vec3 targetPos = target.position().add(0.0D, target.getBbHeight() * 0.5D, 0.0D);
@@ -258,8 +263,9 @@ public class SandstormCenserItem extends RLMRelicItem {
                 if (!entry.rank(2) || !RLMRelicHelper.canHarm(killer, victim, false)) {
                     continue;
                 }
-                double radius = entry.stat("radius");
-                float attackDamage = (float) Math.max(1.0D, killer.getAttributeValue(Attributes.ATTACK_DAMAGE));
+                double radius = RLMConfig.scaleRadius(entry.stat("radius"));
+                double deathRatio = RLMConfig.getDouble(RLMConfig.SANDSTORM_DEATH_EXPLOSION_DAMAGE_RATIO, 1.0D);
+                float attackDamage = (float) RLMConfig.scaleDamage(Math.max(1.0D, killer.getAttributeValue(Attributes.ATTACK_DAMAGE)) * deathRatio);
                 Vec3 deathPos = victim.position().add(0.0D, victim.getBbHeight() * 0.5D, 0.0D);
 
                 RLMServerScheduler.schedule(2, () -> {

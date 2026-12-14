@@ -1,5 +1,6 @@
 package com.hp.relicslmcompat.item.relics;
 
+import com.hp.relicslmcompat.RLMConfig;
 import com.hp.relicslmcompat.RelicsLMCompat;
 import com.hp.relicslmcompat.init.RLMItems;
 import com.hp.relicslmcompat.item.base.RLMRelicItem;
@@ -168,7 +169,7 @@ public class MagmaMawCharmItem extends RLMRelicItem {
         setAbilityCooldownSeconds(ability, ability.getStatData("cooldown").getValue());
 
         // 释放噬焰蜥 Boss 同款喷火实体，起始位置与朝向直接对齐施法者
-        float breathDamage = (float) Math.max(1.0D, ability.getStatData("damage").getStackedValue());
+        float breathDamage = (float) Math.max(0.0D, RLMConfig.scaleDamage(ability.getStatData("damage").getStackedValue()));
         FireBreath breath = new FireBreath(ModEntities.FIRE_B.get(), level, breathDamage, player);
         breath.absMoveTo(player.getX(), player.getY() + 1.0D, player.getZ(), player.yHeadRot, player.getXRot());
         level.addFreshEntity(breath);
@@ -191,17 +192,20 @@ public class MagmaMawCharmItem extends RLMRelicItem {
         double px = player.getX();
         double py = player.getY();
         double pz = player.getZ();
+        double pushbackRadius = RLMConfig.scaleRadius(RLMConfig.getDouble(RLMConfig.MAGMA_PUSHBACK_RADIUS, PUSHBACK_RADIUS));
+        int pushbackFireTicks = RLMConfig.scaleDurationTicks(RLMConfig.getInt(RLMConfig.MAGMA_PUSHBACK_FIRE_TICKS, 80));
+        double pushbackStrength = RLMConfig.getDouble(RLMConfig.MAGMA_PUSHBACK_STRENGTH, 1.1D);
 
         for (int i = 0; i < PUSHBACK_RING_PARTICLES; i++) {
             double angle = (Math.PI * 2.0D / PUSHBACK_RING_PARTICLES) * i;
-            double rx = px + Math.cos(angle) * PUSHBACK_RADIUS;
-            double rz = pz + Math.sin(angle) * PUSHBACK_RADIUS;
+            double rx = px + Math.cos(angle) * pushbackRadius;
+            double rz = pz + Math.sin(angle) * pushbackRadius;
             level.sendParticles(ParticleTypes.FLAME, rx, py + 0.1D, rz, 1, 0.0D, 0.05D, 0.0D, 0.01D);
         }
         level.playSound(null, player.blockPosition(), SoundEvents.PLAYER_ATTACK_KNOCKBACK, SoundSource.PLAYERS, 1.2F, 1.0F);
 
         Vec3 center = player.position();
-        AABB box = new AABB(center, center).inflate(PUSHBACK_RADIUS);
+        AABB box = new AABB(center, center).inflate(pushbackRadius);
         Vec3 fallbackDir = Vec3.directionFromRotation(0.0F, player.getYRot()).normalize();
         int pushed = 0;
 
@@ -224,11 +228,13 @@ public class MagmaMawCharmItem extends RLMRelicItem {
                 }
             }
 
-            entity.setRemainingFireTicks(Math.max(entity.getRemainingFireTicks(), 80));
+            if (pushbackFireTicks > 0) {
+                entity.setRemainingFireTicks(Math.max(entity.getRemainingFireTicks(), pushbackFireTicks));
+            }
             Vec3 away = entity.position().subtract(center);
             Vec3 horiz = new Vec3(away.x, 0.0D, away.z);
             Vec3 dir = horiz.lengthSqr() > 1.0E-4D ? horiz.normalize() : fallbackDir;
-            entity.setDeltaMovement(dir.x * 1.1D, Math.max(entity.getDeltaMovement().y, 0.25D), dir.z * 1.1D);
+            entity.setDeltaMovement(dir.x * pushbackStrength, Math.max(entity.getDeltaMovement().y, 0.25D), dir.z * pushbackStrength);
             entity.hurtMarked = true;
             pushed++;
         }
@@ -255,20 +261,25 @@ public class MagmaMawCharmItem extends RLMRelicItem {
                 event.setCanceled(true);
 
                 long now = level.getGameTime();
+                long absorbCd = RLMConfig.scaleCooldownTicks(RLMConfig.getInt(RLMConfig.MAGMA_FIRE_ABSORB_COOLDOWN_TICKS, (int) FIRE_ABSORB_COOLDOWN_TICKS));
                 Long last = LAST_FIRE_ABSORB_TICK.get(victim);
-                if (last != null && now - last < FIRE_ABSORB_COOLDOWN_TICKS) {
+                if (last != null && now - last < absorbCd) {
                     return;
                 }
                 LAST_FIRE_ABSORB_TICK.put(victim, now);
 
                 int foodGain = Math.max(1, (int) Math.round(event.getAmount() * entry.stat("conversion")));
+                float saturation = (float) RLMConfig.getDouble(RLMConfig.MAGMA_FIRE_ABSORB_SATURATION, 0.25D);
                 if (victim instanceof Player player) {
-                    player.getFoodData().eat(foodGain, 0.25F);
+                    player.getFoodData().eat(foodGain, saturation);
                 }
 
-                // 品阶 2 起：每次受到火焰伤害额外恢复 1 点生命值
+                // 品阶 2 起：每次受到火焰伤害额外恢复生命值
                 if (entry.rank("molten_tolerance")) {
-                    victim.heal(RANK2_HEAL_AMOUNT);
+                    float healAmount = (float) RLMConfig.getDouble(RLMConfig.MAGMA_RANK2_FIRE_HEAL_AMOUNT, RANK2_HEAL_AMOUNT);
+                    if (healAmount > 0.0F) {
+                        victim.heal(healAmount);
+                    }
                 }
 
                 entry.addMetric("heat_absorbed", foodGain);

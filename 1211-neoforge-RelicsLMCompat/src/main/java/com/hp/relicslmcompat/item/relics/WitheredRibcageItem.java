@@ -1,5 +1,6 @@
 package com.hp.relicslmcompat.item.relics;
 
+import com.hp.relicslmcompat.RLMConfig;
 import com.hp.relicslmcompat.RelicsLMCompat;
 import com.hp.relicslmcompat.init.RLMItems;
 import com.hp.relicslmcompat.item.base.RLMRelicItem;
@@ -132,10 +133,14 @@ public class WitheredRibcageItem extends RLMRelicItem {
             return;
         }
 
-        // 每 2 秒（40 tick）使周围带有凋零的敌对生物凋零等级 +1，并按凋零等级 / 5 为佩戴者回血；品阶 4 额外延长 1 秒
-        if (entity.tickCount % SIPHON_INTERVAL_TICKS == 0) {
-            double radius = siphon.getStatData("radius").getValue();
+        // 按配置间隔使周围带有凋零的敌对生物凋零等级 +1，并按凋零等级 / 除数为佩戴者回血；品阶 4 额外延长凋零持续时间
+        int siphonInterval = Math.max(5, (int) RLMConfig.scaleCooldownTicks(RLMConfig.getInt(RLMConfig.WITHERED_SIPHON_INTERVAL_TICKS, SIPHON_INTERVAL_TICKS)));
+        if (entity.tickCount % siphonInterval == 0) {
+            double radius = RLMConfig.scaleRadius(siphon.getStatData("radius").getValue());
             boolean rank4Extend = siphon.getRankModifierData("wither_aura").isEnabled();
+            int maxWitherAmp = RLMConfig.getInt(RLMConfig.WITHERED_MAX_WITHER_AMPLIFIER, MAX_WITHER_AMPLIFIER);
+            int extendTicks = RLMConfig.scaleDurationTicks(RLMConfig.getInt(RLMConfig.WITHERED_RANK4_SIPHON_EXTEND_TICKS, EXTEND_DURATION_TICKS));
+            float healDivisor = (float) Math.max(0.1D, RLMConfig.getDouble(RLMConfig.WITHERED_SIPHON_HEAL_DIVISOR, 5.0D));
             float totalHeal = 0.0F;
             int affectedCount = 0;
 
@@ -144,10 +149,10 @@ public class WitheredRibcageItem extends RLMRelicItem {
                 if (wither == null) {
                     continue;
                 }
-                int nextAmp = Math.min(MAX_WITHER_AMPLIFIER, wither.getAmplifier() + 1);
+                int nextAmp = Math.min(maxWitherAmp, wither.getAmplifier() + 1);
                 int nextDuration = wither.isInfiniteDuration()
                         ? MobEffectInstance.INFINITE_DURATION
-                        : wither.getDuration() + (rank4Extend ? EXTEND_DURATION_TICKS : 0);
+                        : wither.getDuration() + (rank4Extend ? extendTicks : 0);
 
                 target.addEffect(new MobEffectInstance(
                         MobEffects.WITHER,
@@ -159,7 +164,7 @@ public class WitheredRibcageItem extends RLMRelicItem {
                 ), entity);
 
                 int newWitherLevel = nextAmp + 1;
-                totalHeal += newWitherLevel / 5.0F;
+                totalHeal += newWitherLevel / healDivisor;
                 affectedCount++;
                 RLMCompatEffects.spawnBeamParticles(level, target.getEyePosition(), entity.getEyePosition(), 8, ParticleTypes.SMOKE);
             }
@@ -209,11 +214,13 @@ public class WitheredRibcageItem extends RLMRelicItem {
 
                 MobEffectInstance existing = target.getEffect(MobEffects.WITHER);
 
-                // 蹲下攻击且目标已有凋零：引爆凋零造成 2 × 凋零等级 真实伤害；品阶 5 超过目标 50% 最大生命值直接斩杀
+                // 蹲下攻击且目标已有凋零：引爆凋零造成每级真实伤害；品阶 5 超过目标最大生命阈值时直接斩杀
                 if (attacker.isShiftKeyDown() && existing != null) {
                     int witherLevel = existing.getAmplifier() + 1;
-                    float detonateDamage = 2.0F * witherLevel;
-                    boolean execute = entry.rank("wither_execute") && detonateDamage > target.getMaxHealth() * 0.5F;
+                    double perLevelDmg = RLMConfig.getDouble(RLMConfig.WITHERED_DETONATE_DAMAGE_PER_LEVEL, 2.0D);
+                    float detonateDamage = (float) RLMConfig.scaleDamage(perLevelDmg * witherLevel);
+                    float executeRatio = (float) RLMConfig.getDouble(RLMConfig.WITHERED_RANK5_EXECUTE_THRESHOLD_RATIO, 0.50D);
+                    boolean execute = entry.rank("wither_execute") && detonateDamage > target.getMaxHealth() * executeRatio;
 
                     target.removeEffect(MobEffects.WITHER);
                     applyWitherDetonation(level, attacker, target, detonateDamage, execute);
@@ -227,18 +234,20 @@ public class WitheredRibcageItem extends RLMRelicItem {
                     break;
                 }
 
-                // 普通攻击：首次附加凋零 I，已有凋零则等级 +1；品阶 2 每次攻击额外延长 1 秒持续时间
-                int baseTicks = Math.max(40, (int) Math.round(entry.stat("base_duration") * 20.0D));
+                // 普通攻击：首次附加凋零 I，已有凋零则等级 +1；品阶 2 每次攻击额外延长持续时间
+                int baseTicks = RLMConfig.scaleDurationTicks(Math.max(40, (int) Math.round(entry.stat("base_duration") * 20.0D)));
                 boolean extendRank2 = entry.rank("undead_dominion");
+                int maxWitherAmp = RLMConfig.getInt(RLMConfig.WITHERED_MAX_WITHER_AMPLIFIER, MAX_WITHER_AMPLIFIER);
+                int extendTicks = RLMConfig.scaleDurationTicks(RLMConfig.getInt(RLMConfig.WITHERED_RANK2_EXTEND_TICKS, EXTEND_DURATION_TICKS));
 
                 if (existing == null) {
-                    int duration = baseTicks + (extendRank2 ? EXTEND_DURATION_TICKS : 0);
+                    int duration = baseTicks + (extendRank2 ? extendTicks : 0);
                     target.addEffect(new MobEffectInstance(MobEffects.WITHER, duration, 0, false, true, true), attacker);
                 } else {
-                    int nextAmp = Math.min(MAX_WITHER_AMPLIFIER, existing.getAmplifier() + 1);
+                    int nextAmp = Math.min(maxWitherAmp, existing.getAmplifier() + 1);
                     int nextDuration = existing.isInfiniteDuration()
                             ? MobEffectInstance.INFINITE_DURATION
-                            : existing.getDuration() + (extendRank2 ? EXTEND_DURATION_TICKS : 0);
+                            : existing.getDuration() + (extendRank2 ? extendTicks : 0);
                     target.addEffect(new MobEffectInstance(
                             MobEffects.WITHER,
                             nextDuration,

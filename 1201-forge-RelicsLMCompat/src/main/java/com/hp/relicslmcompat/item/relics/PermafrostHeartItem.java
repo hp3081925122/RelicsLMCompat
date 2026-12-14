@@ -1,5 +1,6 @@
 package com.hp.relicslmcompat.item.relics;
 
+import com.hp.relicslmcompat.RLMConfig;
 import com.hp.relicslmcompat.RelicsLMCompat;
 import com.hp.relicslmcompat.init.RLMItems;
 import com.hp.relicslmcompat.item.base.RLMRelicItem;
@@ -117,8 +118,9 @@ public class PermafrostHeartItem extends RLMRelicItem {
 
         setAbilityCooldownSeconds(stack, ABILITY_GLACIAL_BUILDUP, getAbilityValue(stack, ABILITY_GLACIAL_BUILDUP, "cooldown"));
 
-        // 为佩戴者施加 1 级（amplifier = 0）冰冻 buff，持续 30 秒
-        player.addEffect(new MobEffectInstance(ModEffects.FREEZE.get(), FREEZE_BUFF_DURATION_TICKS, 0, false, true, true));
+        // 为佩戴者施加 1 级（amplifier = 0）冰冻 buff，时长读取配置
+        int freezeDuration = RLMConfig.scaleDurationTicks(RLMConfig.getInt(RLMConfig.PERMAFROST_FREEZE_DURATION_TICKS, FREEZE_BUFF_DURATION_TICKS));
+        player.addEffect(new MobEffectInstance(ModEffects.FREEZE.get(), freezeDuration, 0, false, true, true));
         RLMCompatEffects.spawnRingParticles(level, player.position().add(0.0D, 0.8D, 0.0D), 1.2D, 18, ParticleTypes.SNOWFLAKE);
         level.playSound(null, player.blockPosition(), SoundEvents.PLAYER_HURT_FREEZE, SoundSource.PLAYERS, 0.85F, 1.2F);
         addExperienceSafe(player, stack, 4.0D);
@@ -145,7 +147,9 @@ public class PermafrostHeartItem extends RLMRelicItem {
             for (var entry : RLMRelicHelper.findEquipped(victim, RLMItems.PERMAFROST_HEART.get(), ABILITY_GLACIAL_BUILDUP)) {
                 int freezeLevel = freeze.getAmplifier() + 1;
                 double perLevel = entry.stat("reduction_per_level");
-                double totalReduction = Math.min(MAX_DAMAGE_REDUCTION, freezeLevel * perLevel);
+                double maxReduction = RLMConfig.getDouble(RLMConfig.PERMAFROST_MAX_DAMAGE_REDUCTION, MAX_DAMAGE_REDUCTION);
+                int maxAmp = RLMConfig.getInt(RLMConfig.PERMAFROST_MAX_FREEZE_AMPLIFIER, MAX_FREEZE_AMPLIFIER);
+                double totalReduction = Math.min(maxReduction, freezeLevel * perLevel);
                 float blocked = (float) (event.getAmount() * totalReduction);
                 if (blocked > 0.0F) {
                     event.setAmount(Math.max(0.0F, event.getAmount() - blocked));
@@ -154,7 +158,7 @@ public class PermafrostHeartItem extends RLMRelicItem {
 
                 // 排除无来源的环境冻伤防止自触发无限叠层；其余受击均使冰冻等级 +1（保留原剩余时长）
                 boolean selfEnvFreeze = event.getSource().is(DamageTypeTags.IS_FREEZING) && event.getSource().getEntity() == null;
-                if (!selfEnvFreeze && freeze.getAmplifier() < MAX_FREEZE_AMPLIFIER) {
+                if (!selfEnvFreeze && freeze.getAmplifier() < maxAmp) {
                     MobEffectInstance upgraded = new MobEffectInstance(
                             ModEffects.FREEZE.get(),
                             freeze.getDuration(),
@@ -188,7 +192,10 @@ public class PermafrostHeartItem extends RLMRelicItem {
                 }
 
                 long now = level.getGameTime();
-                long cdTicks = entry.rank(4) ? RANK4_SHRED_COOLDOWN_TICKS : BASE_SHRED_COOLDOWN_TICKS;
+                long baseCd = entry.rank(4)
+                        ? RLMConfig.getInt(RLMConfig.PERMAFROST_RANK4_SHRED_COOLDOWN_TICKS, (int) RANK4_SHRED_COOLDOWN_TICKS)
+                        : RLMConfig.getInt(RLMConfig.PERMAFROST_BASE_SHRED_COOLDOWN_TICKS, (int) BASE_SHRED_COOLDOWN_TICKS);
+                long cdTicks = RLMConfig.scaleCooldownTicks(baseCd);
                 Long last = LAST_SHRED_TICK.get(attacker);
                 if (last != null && now - last < cdTicks) {
                     break;
@@ -199,10 +206,12 @@ public class PermafrostHeartItem extends RLMRelicItem {
                     break;
                 }
 
-                double maxCap = Math.max(0.05D, Math.min(0.60D, entry.stat("max_reduction")));
+                double hardCap = RLMConfig.getDouble(RLMConfig.PERMAFROST_MAX_HP_SHRED_CAP, 0.60D);
+                double shredPerHit = RLMConfig.getDouble(RLMConfig.PERMAFROST_HP_SHRED_PER_HIT, HP_SHRED_PER_HIT);
+                double maxCap = Math.max(0.05D, Math.min(hardCap, entry.stat("max_reduction")));
                 AttributeModifier existing = maxHpAttr.getModifier(MAX_HP_SHRED_UUID);
                 double currentShred = existing == null ? 0.0D : Math.max(0.0D, -existing.getAmount());
-                double nextShred = Math.min(maxCap, currentShred + HP_SHRED_PER_HIT);
+                double nextShred = Math.min(maxCap, currentShred + shredPerHit);
                 if (nextShred <= currentShred + 1.0E-6D) {
                     break;
                 }

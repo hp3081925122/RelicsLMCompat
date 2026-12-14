@@ -1,5 +1,6 @@
 package com.hp.relicslmcompat.item.relics;
 
+import com.hp.relicslmcompat.RLMConfig;
 import com.hp.relicslmcompat.RelicsLMCompat;
 import com.hp.relicslmcompat.init.RLMItems;
 import com.hp.relicslmcompat.item.base.RLMRelicItem;
@@ -133,7 +134,8 @@ public class AbyssalAnchorPendantItem extends RLMRelicItem {
         AbilityData heavyStrike = abilities.getAbilityData(ABILITY_ANCHOR_SLAM);
         if (heavyStrike != null && heavyStrike.canPlayerUse(entity)) {
             float atkBonus = (float) Math.max(0.0D, heavyStrike.getStatData("attack_damage").getValue());
-            float spdPenalty = (float) Math.max(0.0D, Math.min(0.40D, heavyStrike.getStatData("attack_speed_penalty").getValue()));
+            double maxAtkSpdPenalty = RLMConfig.getDouble(RLMConfig.ABYSSAL_MAX_ATTACK_SPEED_PENALTY, 0.40D);
+            float spdPenalty = (float) Math.max(0.0D, Math.min(maxAtkSpdPenalty, heavyStrike.getStatData("attack_speed_penalty").getValue()));
             if (atkBonus > 0.0F) {
                 builder.attribute(new RelicAttributeModifier.Modifier(Attributes.ATTACK_DAMAGE, atkBonus, AttributeModifier.Operation.ADD_VALUE));
             }
@@ -146,7 +148,8 @@ public class AbyssalAnchorPendantItem extends RLMRelicItem {
         AbilityData ironWall = abilities.getAbilityData(ABILITY_DEEP_POISE);
         if (ironWall != null && ironWall.canPlayerUse(entity)) {
             float armorBonus = (float) Math.max(0.0D, ironWall.getStatData("armor").getValue());
-            float movePenalty = (float) Math.max(0.0D, Math.min(0.35D, ironWall.getStatData("move_speed_penalty").getValue()));
+            double maxMovePenalty = RLMConfig.getDouble(RLMConfig.ABYSSAL_MAX_MOVE_SPEED_PENALTY, 0.35D);
+            float movePenalty = (float) Math.max(0.0D, Math.min(maxMovePenalty, ironWall.getStatData("move_speed_penalty").getValue()));
             if (armorBonus > 0.0F) {
                 builder.attribute(new RelicAttributeModifier.Modifier(Attributes.ARMOR, armorBonus, AttributeModifier.Operation.ADD_VALUE));
             }
@@ -202,9 +205,10 @@ public class AbyssalAnchorPendantItem extends RLMRelicItem {
                 return;
             }
             for (var entry : RelicStacks.of(entity, RLMItems.ABYSSAL_ANCHOR_PENDANT.get(), ABILITY_ANCHOR_SLAM)) {
-                // 品阶 2：减少 50% 摔落伤害
+                // 品阶 2：按配置倍率降低摔落伤害
                 if (entry.rank("tidal_aftershock")) {
-                    event.setDamageMultiplier(event.getDamageMultiplier() * 0.5F);
+                    float fallMult = (float) RLMConfig.getDouble(RLMConfig.ABYSSAL_RANK2_FALL_DAMAGE_MULTIPLIER, 0.50D);
+                    event.setDamageMultiplier(event.getDamageMultiplier() * fallMult);
                     if (!entity.level().isClientSide() && event.getDistance() > 3.0F) {
                         entry.addExperience("anchor_slam", Math.min(4.0D, event.getDistance() * 0.25D));
                     }

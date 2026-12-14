@@ -1,5 +1,6 @@
 package com.hp.relicslmcompat.item.base;
 
+import com.hp.relicslmcompat.RLMConfig;
 import it.hurts.sskirillss.relics.items.relics.base.RelicItem;
 import it.hurts.sskirillss.relics.utils.NBTUtils;
 import net.minecraft.world.entity.Entity;
@@ -53,10 +54,10 @@ public abstract class RLMRelicItem extends RelicItem {
     }
 
     /**
-     * 为主动技能设置以秒为单位的冷却时间。
+     * 为主动技能设置以秒为单位的冷却时间，并应用全局冷却倍率。
      */
     protected void setAbilityCooldownSeconds(ItemStack stack, String abilityId, double seconds) {
-        int ticks = Math.max(1, (int) Math.round(seconds * 20.0D));
+        int ticks = Math.max(1, (int) Math.round(RLMConfig.scaleCooldownSeconds(seconds) * 20.0D));
         setAbilityCooldown(stack, abilityId, ticks);
         setAbilityCooldownCap(stack, abilityId, ticks);
     }

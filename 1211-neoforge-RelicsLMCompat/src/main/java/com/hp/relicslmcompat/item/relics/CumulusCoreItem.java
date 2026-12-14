@@ -1,5 +1,6 @@
 package com.hp.relicslmcompat.item.relics;
 
+import com.hp.relicslmcompat.RLMConfig;
 import com.hp.relicslmcompat.RelicsLMCompat;
 import com.hp.relicslmcompat.init.RLMItems;
 import com.hp.relicslmcompat.item.base.RLMRelicItem;
@@ -168,7 +169,8 @@ public class CumulusCoreItem extends RLMRelicItem {
         }
 
         int ticks = getTimer(stack) + 1;
-        if (ticks >= LIGHTNING_INTERVAL_TICKS) {
+        long lightningInterval = RLMConfig.scaleCooldownTicks(RLMConfig.getInt(RLMConfig.CUMULUS_LIGHTNING_INTERVAL_TICKS, LIGHTNING_INTERVAL_TICKS));
+        if (ticks >= lightningInterval) {
             setTimer(stack, 0);
             triggerPeriodicLightning(level, entity, stack, strike);
         } else {
@@ -217,7 +219,11 @@ public class CumulusCoreItem extends RLMRelicItem {
      */
     private void triggerPeriodicLightning(ServerLevel level, LivingEntity wearer, ItemStack stack, AbilityData strike) {
         boolean rank2 = strike.getRankModifierData("lightning_descent").isEnabled();
-        int stackLevel = rank2 ? Math.min(MAX_DAMAGE_STACKS, getCharges(stack)) : 0;
+        int maxStacks = RLMConfig.getInt(RLMConfig.CUMULUS_MAX_DAMAGE_STACKS, MAX_DAMAGE_STACKS);
+        int maxStrengthAmp = RLMConfig.getInt(RLMConfig.CUMULUS_MAX_STRENGTH_AMPLIFIER, MAX_STRENGTH_AMPLIFIER);
+        double damagePerStack = RLMConfig.getDouble(RLMConfig.CUMULUS_DAMAGE_PER_STACK, DAMAGE_PER_STACK);
+        double lightningRadius = RLMConfig.scaleRadius(RLMConfig.getDouble(RLMConfig.CUMULUS_LIGHTNING_RADIUS, LIGHTNING_RADIUS));
+        int stackLevel = rank2 ? Math.min(maxStacks, getCharges(stack)) : 0;
 
         // 1) 召唤仅视觉效果的雷霆实体，不会点燃方块或销毁掉落物
         LightningBolt bolt = EntityType.LIGHTNING_BOLT.create(level);
@@ -230,21 +236,21 @@ public class CumulusCoreItem extends RLMRelicItem {
             level.addFreshEntity(bolt);
         }
 
-        // 2) 赋予力量增益：基础力量 I，品阶 2 起随累计落雷次数逐级提升（上限力量 V）
-        int strengthAmplifier = rank2 ? Math.min(MAX_STRENGTH_AMPLIFIER, stackLevel) : 0;
-        int buffTicks = Math.max(40, (int) Math.round(strike.getStatData("buff_duration").getValue() * 20.0D));
+        // 2) 赋予力量增益：基础力量 I，品阶 2 起随累计落雷次数逐级提升
+        int strengthAmplifier = rank2 ? Math.min(maxStrengthAmp, stackLevel) : 0;
+        int buffTicks = RLMConfig.scaleDurationTicks(Math.max(40, (int) Math.round(strike.getStatData("buff_duration").getValue() * 20.0D)));
         wearer.addEffect(new MobEffectInstance(MobEffects.DAMAGE_BOOST, buffTicks, strengthAmplifier, false, true));
 
-        // 3) 独立结算周围敌人的雷电伤害：品阶 2 起每层递增 25%（上限 10 层）
+        // 3) 独立结算周围敌人的雷电伤害：品阶 2 起按配置比例逐层递增
         double baseDamage = strike.getStatData("blast_damage").getStackedValue();
-        float finalDamage = (float) (baseDamage * (1.0D + stackLevel * DAMAGE_PER_STACK));
+        float finalDamage = (float) RLMConfig.scaleDamage(baseDamage * (1.0D + stackLevel * damagePerStack));
         DamageSource lightningSource = new DamageSource(
                 level.registryAccess().registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(DamageTypes.LIGHTNING_BOLT),
                 wearer
         );
 
         float totalDealt = 0.0F;
-        for (LivingEntity target : RLMCompatEffects.findHarmableTargets(wearer, wearer.position(), LIGHTNING_RADIUS, stack, ABILITY_CLOUD_STRIDE)) {
+        for (LivingEntity target : RLMCompatEffects.findHarmableTargets(wearer, wearer.position(), lightningRadius, stack, ABILITY_CLOUD_STRIDE)) {
             if (target.hurt(lightningSource, finalDamage)) {
                 totalDealt += finalDamage;
             }
@@ -252,7 +258,7 @@ public class CumulusCoreItem extends RLMRelicItem {
 
         // 品阶 2 递增叠层（摘下遗物即重置）
         if (rank2) {
-            setCharges(stack, Math.min(MAX_DAMAGE_STACKS, stackLevel + 1));
+            setCharges(stack, Math.min(maxStacks, stackLevel + 1));
         }
 
         strike.getStatisticData().getMetricData("glide_time").addValue(1.0D);
@@ -283,6 +289,8 @@ public class CumulusCoreItem extends RLMRelicItem {
             double atkRatio = ability.getStatData("attack_ratio").getStackedValue();
             beamDamage += player.getAttributeValue(Attributes.ATTACK_DAMAGE) * atkRatio;
         }
+        beamDamage = RLMConfig.scaleDamage(beamDamage);
+        int beamDuration = RLMConfig.scaleDurationTicks(RLMConfig.getInt(RLMConfig.CUMULUS_BEAM_DURATION_TICKS, BOSS_BEAM_DURATION));
 
         float yawRad = (float) ((player.yHeadRot + 90.0F) * Math.PI / 180.0D);
         float pitchRad = (float) (-player.getXRot() * Math.PI / 180.0D);
@@ -295,8 +303,8 @@ public class CumulusCoreItem extends RLMRelicItem {
                 player.getZ(),
                 yawRad,
                 pitchRad,
-                BOSS_BEAM_DURATION,
-                (float) Math.max(1.0D, beamDamage),
+                beamDuration,
+                (float) Math.max(0.0D, beamDamage),
                 0.0F
         );
         level.addFreshEntity(beam);

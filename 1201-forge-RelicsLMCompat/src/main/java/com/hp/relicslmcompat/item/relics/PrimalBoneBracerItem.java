@@ -1,5 +1,6 @@
 package com.hp.relicslmcompat.item.relics;
 
+import com.hp.relicslmcompat.RLMConfig;
 import com.hp.relicslmcompat.RelicsLMCompat;
 import com.hp.relicslmcompat.init.RLMItems;
 import com.hp.relicslmcompat.item.base.RLMRelicItem;
@@ -130,10 +131,11 @@ public class PrimalBoneBracerItem extends RLMRelicItem {
                 setCharges(stack, plates);
             }
             double armor = plates * getAbilityValue(stack, ABILITY_FOSSIL_PLATES, "armor_per_plate");
+            double toughnessPerPlate = RLMConfig.getDouble(RLMConfig.PRIMAL_TOUGHNESS_PER_PLATE, 0.5D);
             RLMRelicHelper.setTransientModifier(entity, Attributes.ARMOR, BONE_ARMOR_UUID,
                     "relics_lm_compat:bone_armor", armor, AttributeModifier.Operation.ADDITION);
             RLMRelicHelper.setTransientModifier(entity, Attributes.ARMOR_TOUGHNESS, BONE_TOUGH_UUID,
-                    "relics_lm_compat:bone_toughness", plates * 0.5D, AttributeModifier.Operation.ADDITION);
+                    "relics_lm_compat:bone_toughness", plates * toughnessPerPlate, AttributeModifier.Operation.ADDITION);
         } else {
             RLMRelicHelper.removeModifier(entity, Attributes.ARMOR, BONE_ARMOR_UUID);
             RLMRelicHelper.removeModifier(entity, Attributes.ARMOR_TOUGHNESS, BONE_TOUGH_UUID);
@@ -154,7 +156,9 @@ public class PrimalBoneBracerItem extends RLMRelicItem {
             // 品阶 2（4 级）：奔跑过程中持续增加移动速度（停止奔跑后自动清零）
             if (isRankUnlocked(stack, ABILITY_SAURIAN_CHARGE, 2)) {
                 if (sprintTicks == 1 || sprintTicks % 4 == 0) {
-                    float speedBonus = Math.min(MAX_SPRINT_SPEED_BONUS, (sprintTicks / 20.0F) * SPRINT_SPEED_PER_SECOND);
+                    float perSec = (float) RLMConfig.getDouble(RLMConfig.PRIMAL_SPRINT_SPEED_PER_SECOND, SPRINT_SPEED_PER_SECOND);
+                    float maxBonus = (float) RLMConfig.getDouble(RLMConfig.PRIMAL_MAX_SPRINT_SPEED_BONUS, MAX_SPRINT_SPEED_BONUS);
+                    float speedBonus = Math.min(maxBonus, (sprintTicks / 20.0F) * perSec);
                     RLMRelicHelper.setTransientModifier(entity, Attributes.MOVEMENT_SPEED, SPRINT_SPEED_UUID,
                             "relics_lm_compat:bracer_sprint_speed", speedBonus, AttributeModifier.Operation.MULTIPLY_BASE);
                 }
@@ -162,7 +166,8 @@ public class PrimalBoneBracerItem extends RLMRelicItem {
                 RLMRelicHelper.removeModifier(entity, Attributes.MOVEMENT_SPEED, SPRINT_SPEED_UUID);
             }
 
-            if (sprintTicks >= 40) {
+            int chargeThreshold = RLMConfig.getInt(RLMConfig.PRIMAL_SPRINT_CHARGE_TICKS, 40);
+            if (sprintTicks >= chargeThreshold) {
                 setFlag(stack, true);
                 if (entity.level() instanceof ServerLevel level) {
                     if (sprintTicks % 4 == 0) {
@@ -171,18 +176,22 @@ public class PrimalBoneBracerItem extends RLMRelicItem {
                     if (sprintTicks % 6 == 0) {
                         Vec3 look = entity.getLookAngle();
                         Vec3 probe = entity.position().add(look.x * 1.2D, 0.5D, look.z * 1.2D);
-                        float impactDmg = (float) getAbilityValue(stack, ABILITY_SAURIAN_CHARGE, "impact_damage");
-                        int bleedTicks = Math.max(20, (int) Math.round(getAbilityValue(stack, ABILITY_SAURIAN_CHARGE, "bleed_duration") * 20.0D));
+                        float impactDmg = (float) RLMConfig.scaleDamage(getAbilityValue(stack, ABILITY_SAURIAN_CHARGE, "impact_damage"));
+                        int bleedTicks = RLMConfig.scaleDurationTicks(Math.max(20, (int) Math.round(getAbilityValue(stack, ABILITY_SAURIAN_CHARGE, "bleed_duration") * 20.0D)));
+                        double impactRadius = RLMConfig.scaleRadius(RLMConfig.getDouble(RLMConfig.PRIMAL_CHARGE_IMPACT_RADIUS, 1.9D));
+                        int brokenArmorTicks = RLMConfig.scaleDurationTicks(RLMConfig.getInt(RLMConfig.PRIMAL_CHARGE_BROKEN_ARMOR_TICKS, 80));
 
                         int hitCount = 0;
-                        for (LivingEntity target : RLMCompatEffects.findHarmableTargets(entity, probe, 1.9D)) {
+                        for (LivingEntity target : RLMCompatEffects.findHarmableTargets(entity, probe, impactRadius)) {
                             if (target.hurt(entity.damageSources().mobAttack(entity), impactDmg)) {
                                 hitCount++;
                                 Vec3 push = new Vec3(look.x, 0.0D, look.z).normalize().scale(1.1D);
                                 target.push(push.x, 0.38D, push.z);
                                 target.hurtMarked = true;
                                 RLMCompatEffects.applyHarmfulEffect(target, RLMCompatEffects.BLEEDING, bleedTicks, 0, entity);
-                                RLMCompatEffects.applyHarmfulEffect(target, RLMCompatEffects.BROKEN_ARMOR, 80, 0, entity);
+                                if (brokenArmorTicks > 0) {
+                                    RLMCompatEffects.applyHarmfulEffect(target, RLMCompatEffects.BROKEN_ARMOR, brokenArmorTicks, 0, entity);
+                                }
                             }
                         }
                         if (hitCount > 0) {
@@ -236,22 +245,27 @@ public class PrimalBoneBracerItem extends RLMRelicItem {
             // 狂奔势能状态减伤
             for (var entry : RLMRelicHelper.findEquipped(victim, RLMItems.PRIMAL_BONE_BRACER.get(), ABILITY_SAURIAN_CHARGE)) {
                 if (entry.relic().getFlag(entry.stack())) {
-                    float reduction = (float) Math.min(0.6D, entry.stat("charge_reduction"));
+                    double maxRed = RLMConfig.getDouble(RLMConfig.PRIMAL_MAX_CHARGE_REDUCTION, 0.60D);
+                    float reduction = (float) Math.min(maxRed, entry.stat("charge_reduction"));
                     event.setAmount(event.getAmount() * (1.0F - reduction));
                 }
                 break;
             }
 
-            // 远古骨盾：单次伤害超过最大生命 25% 时消耗骨甲减半伤害
-            if (event.getAmount() >= victim.getMaxHealth() * 0.25F) {
+            // 远古骨盾：单次伤害超过最大生命阈值时消耗骨甲减免伤害
+            float heavyThreshold = (float) RLMConfig.getDouble(RLMConfig.PRIMAL_HEAVY_HIT_THRESHOLD_RATIO, 0.25D);
+            if (event.getAmount() >= victim.getMaxHealth() * heavyThreshold) {
                 for (var entry : RLMRelicHelper.findEquipped(victim, RLMItems.PRIMAL_BONE_BRACER.get(), ABILITY_FOSSIL_PLATES)) {
                     PrimalBoneBracerItem relic = entry.relic();
                     ItemStack stack = entry.stack();
-                    int cost = entry.rank(4) ? 1 : 2;
+                    int cost = entry.rank(4)
+                            ? RLMConfig.getInt(RLMConfig.PRIMAL_RANK4_HEAVY_HIT_PLATE_COST, 1)
+                            : RLMConfig.getInt(RLMConfig.PRIMAL_HEAVY_HIT_PLATE_COST, 2);
                     int plates = relic.getCharges(stack);
                     if (plates >= cost) {
                         relic.setCharges(stack, plates - cost);
-                        event.setAmount(event.getAmount() * 0.5F);
+                        float heavyMult = (float) RLMConfig.getDouble(RLMConfig.PRIMAL_HEAVY_HIT_DAMAGE_MULTIPLIER, 0.50D);
+                        event.setAmount(event.getAmount() * heavyMult);
                         entry.addExperience(victim, 5.0D);
                         victim.level().playSound(null, victim.blockPosition(), SoundEvents.SKELETON_HURT, SoundSource.PLAYERS, 1.0F, 0.65F);
                     }

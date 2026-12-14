@@ -1,5 +1,6 @@
 package com.hp.relicslmcompat.item.relics;
 
+import com.hp.relicslmcompat.RLMConfig;
 import com.hp.relicslmcompat.RelicsLMCompat;
 import com.hp.relicslmcompat.init.RLMItems;
 import com.hp.relicslmcompat.item.base.RLMRelicItem;
@@ -100,7 +101,8 @@ public class AbyssalAnchorPendantItem extends RLMRelicItem {
         // 一技能：增加攻击力、降低攻击速度
         if (canUseAbility(stack, ABILITY_ANCHOR_SLAM)) {
             double atkBonus = Math.max(0.0D, getAbilityValue(stack, ABILITY_ANCHOR_SLAM, "attack_damage"));
-            double spdPenalty = Math.max(0.0D, Math.min(0.40D, getAbilityValue(stack, ABILITY_ANCHOR_SLAM, "attack_speed_penalty")));
+            double maxAtkSpdPenalty = RLMConfig.getDouble(RLMConfig.ABYSSAL_MAX_ATTACK_SPEED_PENALTY, 0.40D);
+            double spdPenalty = Math.max(0.0D, Math.min(maxAtkSpdPenalty, getAbilityValue(stack, ABILITY_ANCHOR_SLAM, "attack_speed_penalty")));
             RLMRelicHelper.setTransientModifier(entity, Attributes.ATTACK_DAMAGE, ATK_DAMAGE_UUID,
                     "relics_lm_compat:abyssal_anchor_atk", atkBonus, AttributeModifier.Operation.ADDITION);
             RLMRelicHelper.setTransientModifier(entity, Attributes.ATTACK_SPEED, ATK_SPEED_UUID,
@@ -113,7 +115,8 @@ public class AbyssalAnchorPendantItem extends RLMRelicItem {
         // 二技能：增加护甲、降低移动速度；品阶 4（8 级）额外增加护甲韧性
         if (canUseAbility(stack, ABILITY_DEEP_POISE)) {
             double armorBonus = Math.max(0.0D, getAbilityValue(stack, ABILITY_DEEP_POISE, "armor"));
-            double movePenalty = Math.max(0.0D, Math.min(0.35D, getAbilityValue(stack, ABILITY_DEEP_POISE, "move_speed_penalty")));
+            double maxMovePenalty = RLMConfig.getDouble(RLMConfig.ABYSSAL_MAX_MOVE_SPEED_PENALTY, 0.35D);
+            double movePenalty = Math.max(0.0D, Math.min(maxMovePenalty, getAbilityValue(stack, ABILITY_DEEP_POISE, "move_speed_penalty")));
             RLMRelicHelper.setTransientModifier(entity, Attributes.ARMOR, ARMOR_UUID,
                     "relics_lm_compat:abyssal_anchor_armor", armorBonus, AttributeModifier.Operation.ADDITION);
             RLMRelicHelper.setTransientModifier(entity, Attributes.MOVEMENT_SPEED, MOVE_SPEED_UUID,
@@ -154,9 +157,10 @@ public class AbyssalAnchorPendantItem extends RLMRelicItem {
                 return;
             }
             for (var entry : RLMRelicHelper.findEquipped(entity, RLMItems.ABYSSAL_ANCHOR_PENDANT.get(), ABILITY_ANCHOR_SLAM)) {
-                // 品阶 2（4 级）：减少 50% 摔落伤害
+                // 品阶 2（4 级）：按配置倍率降低摔落伤害
                 if (entry.rank(2)) {
-                    event.setDamageMultiplier(event.getDamageMultiplier() * 0.5F);
+                    float fallMult = (float) RLMConfig.getDouble(RLMConfig.ABYSSAL_RANK2_FALL_DAMAGE_MULTIPLIER, 0.50D);
+                    event.setDamageMultiplier(event.getDamageMultiplier() * fallMult);
                     if (!entity.level().isClientSide() && event.getDistance() > 3.0F) {
                         entry.addExperience(entity, Math.min(4.0D, event.getDistance() * 0.25D));
                     }
