@@ -14,7 +14,7 @@
   "allowDistribution": true,
   "allowComments": true,
   "createdAt": "2026-12-14",
-  "status": "Files uploaded & accepted via Upload API; awaiting moderator review",
+  "status": "v1.0.1 files uploaded & accepted via Upload API; awaiting review",
   "dependencies": [
     {
       "slug": "relics-mod",
@@ -29,6 +29,28 @@
   ],
   "releases": [
     {
+      "version": "1.0.1",
+      "minecraft": "1.21.1",
+      "loader": "NeoForge",
+      "fileId": 10316873,
+      "displayName": "1.21.1-NeoForge-Relics: Legendary Monsters Compat-1.0.1",
+      "fileName": "relics_lm_compat-1.21.1-neoforge-1.0.1.jar",
+      "sha256": "7d67516e6f925c182638d4691d516ff515f5d1b6cdb17739633902db0abc555d",
+      "url": "https://www.curseforge.com/minecraft/mc-mods/relics-legendary-monsters-compat/files/10316873",
+      "status": "accepted; pending review"
+    },
+    {
+      "version": "1.0.1",
+      "minecraft": "1.20.1",
+      "loader": "Forge",
+      "fileId": 10316874,
+      "displayName": "1.20.1-Forge-Relics: Legendary Monsters Compat-1.0.1",
+      "fileName": "relics_lm_compat-1.20.1-forge-1.0.1.jar",
+      "sha256": "00d1b3cb81a207071bc6e3804d068e96571a0ed67abce42f5dc2723c7dfebf18",
+      "url": "https://www.curseforge.com/minecraft/mc-mods/relics-legendary-monsters-compat/files/10316874",
+      "status": "accepted; pending review"
+    },
+    {
       "version": "1.0.0",
       "minecraft": "1.21.1",
       "loader": "NeoForge",
@@ -37,7 +59,7 @@
       "fileName": "relics_lm_compat-1.21.1-neoforge-1.0.0.jar",
       "sha256": "d3364ab44890cf64c11178869d94e84ea193eebbcb3afcfd8c216255fc98d7d0",
       "url": "https://www.curseforge.com/minecraft/mc-mods/relics-legendary-monsters-compat/files/10304826",
-      "status": "accepted; pending review (not yet visible in public v1 files list)"
+      "status": "accepted; pending review"
     },
     {
       "version": "1.0.0",
@@ -48,7 +70,7 @@
       "fileName": "relics_lm_compat-1.20.1-forge-1.0.0.jar",
       "sha256": "1dbdb580da13c3e14b1da125b1fbd4c4c4a5f1da76e92d4b002ff0b8119c5de2",
       "url": "https://www.curseforge.com/minecraft/mc-mods/relics-legendary-monsters-compat/files/10304828",
-      "status": "accepted; pending review (not yet visible in public v1 files list)"
+      "status": "accepted; pending review"
     }
   ]
 }
